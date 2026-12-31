@@ -167,6 +167,11 @@ constructor(
                     // what removes ghost songs and indexes folders MediaStore never scanned.
                     val reconcileDisk = inputData.getBoolean(INPUT_RECONCILE_DISK, false) ||
                         syncMode == SyncMode.FULL
+                    // The automatic refresh that runs when the library opens is a delta pass on
+                    // top of whatever the scheduled sync does: it must not push the scheduled
+                    // maintenance (lyrics/cloud) back by stamping lastSyncTimestamp.
+                    val advanceSyncTimestamp =
+                        inputData.getBoolean(INPUT_ADVANCE_SYNC_TIMESTAMP, true)
 
                     if (!hasMediaReadPermission()) {
                         Timber.tag(TAG).w(
@@ -412,7 +417,9 @@ constructor(
                         )
                     }
 
-                    userPreferencesRepository.setLastSyncTimestamp(startTime)
+                    if (advanceSyncTimestamp) {
+                        userPreferencesRepository.setLastSyncTimestamp(startTime)
+                    }
                     if (metadataCharsetRepairPending) {
                         userPreferencesRepository.setMetadataCharsetRepairVersion(
                             CURRENT_METADATA_CHARSET_REPAIR_VERSION
@@ -1447,6 +1454,7 @@ constructor(
         // songs and asking the system scanner to index files it missed. Set for pull-to-refresh
         // and full rescans; full scans set it implicitly.
         const val INPUT_RECONCILE_DISK = "input_reconcile_disk"
+        const val INPUT_ADVANCE_SYNC_TIMESTAMP = "input_advance_sync_timestamp"
         // Tags requests that wait while music plays, so SyncManager can tell a sync sitting
         // in its playback-deferral backoff apart from other pending work.
         const val TAG_PLAYBACK_DEFERRABLE =
@@ -1489,7 +1497,8 @@ constructor(
         fun incrementalSyncWork(
             runMaintenance: Boolean = true,
             bypassPlaybackDeferral: Boolean = false,
-            reconcileDisk: Boolean = false
+            reconcileDisk: Boolean = false,
+            advanceSyncTimestamp: Boolean = true
         ) =
                 OneTimeWorkRequestBuilder<SyncWorker>()
                         .setInputData(
@@ -1497,7 +1506,8 @@ constructor(
                                         INPUT_SYNC_MODE to SyncMode.INCREMENTAL.name,
                                         INPUT_RUN_MAINTENANCE to runMaintenance,
                                         INPUT_BYPASS_PLAYBACK_DEFERRAL to bypassPlaybackDeferral,
-                                        INPUT_RECONCILE_DISK to reconcileDisk
+                                        INPUT_RECONCILE_DISK to reconcileDisk,
+                                        INPUT_ADVANCE_SYNC_TIMESTAMP to advanceSyncTimestamp
                                 )
                         )
                         .apply { if (!bypassPlaybackDeferral) addTag(TAG_PLAYBACK_DEFERRABLE) }

@@ -289,6 +289,12 @@ class SyncManager @Inject constructor(
      * pulls to refresh. Opening the library now checks the disk the same way pull-to-refresh does,
      * once per app process: the reconcile is cheap, but not something to run every time the user
      * switches back to this tab.
+     *
+     * Two things keep it from stepping on the real syncs:
+     * - it is queued with KEEP, so a Settings rescan / rebuild that is already queued or running
+     *   keeps its slot (and supersedes this pass) instead of being replaced by a delta refresh;
+     * - it does not stamp lastSyncTimestamp, so the scheduled sync (which owns the lyrics and
+     *   cloud maintenance this pass skips) is not pushed back by the six hour interval.
      */
     fun refreshOnLibraryEntry() {
         if (!libraryEntryRefreshRequested.compareAndSet(false, true)) return
@@ -297,9 +303,10 @@ class SyncManager @Inject constructor(
             request = SyncWorker.incrementalSyncWork(
                 runMaintenance = false,
                 bypassPlaybackDeferral = true,
-                reconcileDisk = true
+                reconcileDisk = true,
+                advanceSyncTimestamp = false
             ),
-            policy = ExistingWorkPolicy.REPLACE
+            policy = ExistingWorkPolicy.KEEP
         )
     }
 
