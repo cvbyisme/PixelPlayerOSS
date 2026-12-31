@@ -72,6 +72,8 @@ class SyncManager @Inject constructor(
     private val sharingScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var mediaStoreAutoSyncJob: Job? = null
     private val autoSyncLock = Any()
+    // Set by the first library screen of this process: the entry refresh runs once, not per visit.
+    private val libraryEntryRefreshRequested = AtomicBoolean(false)
     // Delayed follow-up once the consecutive follow-up cap is hit; see scheduleBackoffFollowUpSync.
     private var cappedFollowUpJob: Job? = null
     @Volatile
@@ -270,6 +272,28 @@ class SyncManager @Inject constructor(
             // Explicit user request (pull-to-refresh): run now even during playback, and check
             // the disk too, since MediaStore's own cache is what leaves ghost songs behind and
             // hides folders it never scanned.
+            request = SyncWorker.incrementalSyncWork(
+                runMaintenance = false,
+                bypassPlaybackDeferral = true,
+                reconcileDisk = true
+            ),
+            policy = ExistingWorkPolicy.REPLACE
+        )
+    }
+
+    /**
+     * Refresh requested by opening the music library.
+     *
+     * The automatic syncs only react to MediaStore changes that were reported while the app was
+     * running, so a file copied in while the app was closed can stay invisible until the user
+     * pulls to refresh. Opening the library now checks the disk the same way pull-to-refresh does,
+     * once per app process: the reconcile is cheap, but not something to run every time the user
+     * switches back to this tab.
+     */
+    fun refreshOnLibraryEntry() {
+        if (!libraryEntryRefreshRequested.compareAndSet(false, true)) return
+        Timber.tag(TAG).i("Library opened - Scheduling incremental sync with a disk reconcile")
+        enqueueSyncWork(
             request = SyncWorker.incrementalSyncWork(
                 runMaintenance = false,
                 bypassPlaybackDeferral = true,

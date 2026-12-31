@@ -767,6 +767,9 @@ fun LibraryScreen(
         traceSection("LibraryScreen.InitialTabLoad") {
             playerViewModel.onLibraryTabSelected(normalizedLastTabIndex)
         }
+        // Opening the library checks the disk once per app process, so songs copied in while the
+        // app was closed show up without pulling to refresh.
+        syncManager.refreshOnLibraryEntry()
     }
 
     // Also keyed on the tab itself: editing the tab list can put a different tab at the same index.
