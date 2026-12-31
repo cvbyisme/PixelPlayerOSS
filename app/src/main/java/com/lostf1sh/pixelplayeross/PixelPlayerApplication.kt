@@ -153,19 +153,11 @@ class PixelPlayerApplication : Application(), ImageLoaderFactory, Configuration.
 
         registerActivityLifecycleCallbacks(PhoneOrientationPolicy)
 
-        // cvby: the singletons below stay on the main thread for this call. Their Hilt graphs reach
-        // MediaStoreObserver and ProcessLifecycleOwner, both of which assert main-thread access, so
-        // constructing them from a background dispatcher crashes the process on launch.
         syncManager.get().start()
 
         // Mirror the local-first network switch into the process-wide gate before anything
         // that talks to a server gets a chance to run.
         NetworkGate.bind(startupScope, networkPreferencesRepository.get().networkEnabledFlow)
-
-        // Keeps the launch-path snapshots (read before the first frame) in line with DataStore.
-        startupScope.launch(Dispatchers.Main) {
-            runCatching { themePreferencesRepository.get().refreshStartupSnapshots() }
-        }
         // Keeps the launcher alias in sync with the saved icon choice: the component state survives
         // reboots and app updates, but a restored backup (or a fresh install over an older build)
         // can leave the two aliases disagreeing.

@@ -1,6 +1,5 @@
 package com.lostf1sh.pixelplayeross.data.preferences
 
-import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -8,21 +7,15 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import dagger.hilt.android.qualifiers.ApplicationContext
 import com.lostf1sh.pixelplayeross.utils.AppIconStyle
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class ThemePreferencesRepository @Inject constructor(
-    @ApplicationContext private val context: Context,
     private val dataStore: DataStore<Preferences>
 ) {
-    private val startupFlags by lazy(LazyThreadSafetyMode.NONE) {
-        context.getSharedPreferences(STARTUP_FLAGS_PREFS, Context.MODE_PRIVATE)
-    }
     private object Keys {
         val PLAYER_THEME_PREFERENCE = stringPreferencesKey("player_theme_preference_v2")
         val ALBUM_ART_PALETTE_STYLE = stringPreferencesKey("album_art_palette_style_v1")
@@ -58,22 +51,6 @@ class ThemePreferencesRepository @Inject constructor(
     /** Animated launch animation; users who prefer an instant start can turn it off. */
     val animatedSplashEnabledFlow: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[Keys.ANIMATED_SPLASH_ENABLED] ?: true
-    }
-
-    /**
-     * Synchronous stand-in for [animatedSplashEnabledFlow] on the launch path. Whether the launch
-     * animation plays has to be known before the first frame, where waiting for DataStore would
-     * stall the cold start; the snapshot is written whenever the preference changes and refreshed
-     * from DataStore on every launch.
-     */
-    fun animatedSplashEnabledSnapshot(): Boolean =
-        startupFlags.getBoolean(KEY_ANIMATED_SPLASH_SNAPSHOT, true)
-
-    /** Brings the launch-path snapshots back in line with DataStore. */
-    suspend fun refreshStartupSnapshots() {
-        startupFlags.edit()
-            .putBoolean(KEY_ANIMATED_SPLASH_SNAPSHOT, animatedSplashEnabledFlow.first())
-            .apply()
     }
 
     /** Optional solid backdrop for the library screen; null keeps the dynamic theme colour. */
@@ -229,12 +206,10 @@ class ThemePreferencesRepository @Inject constructor(
                 if (shape in PlayerControlsShape.values) shape else PlayerControlsShape.DEFAULT
         }
 
-    suspend fun setAnimatedSplashEnabled(enabled: Boolean) {
-        startupFlags.edit().putBoolean(KEY_ANIMATED_SPLASH_SNAPSHOT, enabled).apply()
+    suspend fun setAnimatedSplashEnabled(enabled: Boolean) =
         dataStore.edit { preferences ->
             preferences[Keys.ANIMATED_SPLASH_ENABLED] = enabled
         }
-    }
     suspend fun setAppIconStyle(style: String) =
         dataStore.edit { preferences ->
             preferences[Keys.APP_ICON_STYLE] = AppIconStyle.sanitize(style)
@@ -280,11 +255,6 @@ class ThemePreferencesRepository @Inject constructor(
     ) = dataStore.edit { preferences ->
         preferences[Keys.ALBUM_ART_PALETTE_STYLE] = style.storageKey
         preferences[Keys.ALBUM_ART_COLOR_ACCURACY] = AlbumArtColorAccuracy.clamp(accuracyLevel)
-    }
-
-    private companion object {
-        const val STARTUP_FLAGS_PREFS = "startup_flags"
-        const val KEY_ANIMATED_SPLASH_SNAPSHOT = "animated_splash_enabled"
     }
 }
 

@@ -1,8 +1,6 @@
 package com.lostf1sh.pixelplayeross.data.preferences
 
-import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import io.mockk.mockk
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -18,8 +16,7 @@ class ThemePreferencesRepositoryTest {
         val tempDir = Files.createTempDirectory("interface-appearance-test")
         try {
             val repository = ThemePreferencesRepository(
-                context = mockk<Context>(relaxed = true),
-                dataStore = PreferenceDataStoreFactory.create(
+                PreferenceDataStoreFactory.create(
                     scope = backgroundScope,
                     produceFile = { tempDir.resolve("settings.preferences_pb").toFile() }
                 )
@@ -40,7 +37,6 @@ class ThemePreferencesRepositoryTest {
         val tempDir = Files.createTempDirectory("theme-preferences-repository-test")
         try {
             val repository = ThemePreferencesRepository(
-                context = mockk<Context>(relaxed = true),
                 dataStore = PreferenceDataStoreFactory.create(
                     scope = backgroundScope,
                     produceFile = { tempDir.resolve("settings.preferences_pb").toFile() }

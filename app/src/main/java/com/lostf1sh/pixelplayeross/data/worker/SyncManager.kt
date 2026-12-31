@@ -294,20 +294,30 @@ class SyncManager @Inject constructor(
      * - it is queued with KEEP, so a Settings rescan / rebuild that is already queued or running
      *   keeps its slot (and supersedes this pass) instead of being replaced by a delta refresh;
      * - it does not stamp lastSyncTimestamp, so the scheduled sync (which owns the lyrics and
-     *   cloud maintenance this pass skips) is not pushed back by the six hour interval.
+     *   cloud maintenance this pass skips) is not pushed back by the six hour interval. That also
+     *   means it has to stand down while the scheduled sync is due: taking the unique work slot
+     *   with KEEP would drop the scheduled request that owns that maintenance.
      */
     fun refreshOnLibraryEntry() {
         if (!libraryEntryRefreshRequested.compareAndSet(false, true)) return
-        Timber.tag(TAG).i("Library opened - Scheduling incremental sync with a disk reconcile")
-        enqueueSyncWork(
-            request = SyncWorker.incrementalSyncWork(
-                runMaintenance = false,
-                bypassPlaybackDeferral = true,
-                reconcileDisk = true,
-                advanceSyncTimestamp = false
-            ),
-            policy = ExistingWorkPolicy.KEEP
-        )
+        sharingScope.launch {
+            val now = System.currentTimeMillis()
+            val lastSyncTimestamp = userPreferencesRepository.getLastSyncTimestamp()
+            if (lastSyncTimestamp <= 0L || (now - lastSyncTimestamp) >= MIN_SYNC_INTERVAL_MS) {
+                Timber.tag(TAG).i("Library opened - Scheduled sync is due, leaving the slot to it")
+                return@launch
+            }
+            Timber.tag(TAG).i("Library opened - Scheduling incremental sync with a disk reconcile")
+            enqueueSyncWork(
+                request = SyncWorker.incrementalSyncWork(
+                    runMaintenance = false,
+                    bypassPlaybackDeferral = true,
+                    reconcileDisk = true,
+                    advanceSyncTimestamp = false
+                ),
+                policy = ExistingWorkPolicy.KEEP
+            )
+        }
     }
 
     /**
