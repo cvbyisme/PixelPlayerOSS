@@ -153,11 +153,20 @@ class PixelPlayerApplication : Application(), ImageLoaderFactory, Configuration.
 
         registerActivityLifecycleCallbacks(PhoneOrientationPolicy)
 
-        syncManager.get().start()
+        // Opening these singletons builds the WorkManager instance, registers storage observers
+        // and reads DataStore: none of it is needed for the first frame, so it runs on the startup
+        // scope instead of the main thread the cold start is measured on.
+        startupScope.launch { syncManager.get().start() }
 
         // Mirror the local-first network switch into the process-wide gate before anything
         // that talks to a server gets a chance to run.
-        NetworkGate.bind(startupScope, networkPreferencesRepository.get().networkEnabledFlow)
+        startupScope.launch {
+            NetworkGate.bind(startupScope, networkPreferencesRepository.get().networkEnabledFlow)
+        }
+        // Keeps the launch-path snapshots (read before the first frame) in line with DataStore.
+        startupScope.launch {
+            runCatching { themePreferencesRepository.get().refreshStartupSnapshots() }
+        }
         // Keeps the launcher alias in sync with the saved icon choice: the component state survives
         // reboots and app updates, but a restored backup (or a fresh install over an older build)
         // can leave the two aliases disagreeing.
@@ -178,11 +187,11 @@ class PixelPlayerApplication : Application(), ImageLoaderFactory, Configuration.
             networkPreferencesRepository.get().migrateLegacyServerUsers(hasExistingServer)
         }
 
-        m3uSyncCoordinator.get().start()
+        startupScope.launch { m3uSyncCoordinator.get().start() }
 
-        updateCheckScheduler.get().start()
+        startupScope.launch { updateCheckScheduler.get().start() }
 
-        advancedPerformanceDiagnosticsController.get().start(startupScope)
+        startupScope.launch { advancedPerformanceDiagnosticsController.get().start(startupScope) }
 
         startupScope.launch {
             val savedLimit = runCatching {

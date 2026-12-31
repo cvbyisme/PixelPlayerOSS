@@ -161,8 +161,6 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -174,7 +172,6 @@ import com.lostf1sh.pixelplayeross.presentation.utils.NoOpHapticFeedback
 import com.lostf1sh.pixelplayeross.utils.CrashLogData
 import javax.annotation.concurrent.Immutable
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
@@ -279,11 +276,9 @@ class MainActivity : ComponentActivity() {
         // The animated splash plays on fresh launches only (not on recreation), and never
         // when the user has turned animations off, disabled the launch animation in settings, or
         // when a benchmark is timing startup.
-        val allowAnimatedSplash = runCatching {
-            runBlocking(Dispatchers.IO) {
-                themePreferencesRepository.animatedSplashEnabledFlow.first()
-            }
-        }.getOrDefault(true)
+        // Read from the launch-path snapshot instead of waiting for DataStore: this decides the
+        // very first frame, and blocking the main thread on a DataStore read there only delayed it.
+        val allowAnimatedSplash = themePreferencesRepository.animatedSplashEnabledSnapshot()
         val playAnimatedSplash = savedInstanceState == null &&
             allowAnimatedSplash &&
             !isBenchmarkMode &&
