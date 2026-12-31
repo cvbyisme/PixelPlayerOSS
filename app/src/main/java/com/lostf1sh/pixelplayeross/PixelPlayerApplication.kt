@@ -153,19 +153,17 @@ class PixelPlayerApplication : Application(), ImageLoaderFactory, Configuration.
 
         registerActivityLifecycleCallbacks(PhoneOrientationPolicy)
 
-        // SyncManager registers a ProcessLifecycleOwner observer and constructs the MediaStore
-        // observer, both of which assert they run on the main thread, so this one stays on Main --
-        // but it is posted instead of executed inline, so it no longer sits in Application.onCreate
-        // ahead of the first frame.
-        startupScope.launch(Dispatchers.Main) { syncManager.get().start() }
+        // cvby: the singletons below stay on the main thread for this call. Their Hilt graphs reach
+        // MediaStoreObserver and ProcessLifecycleOwner, both of which assert main-thread access, so
+        // constructing them from a background dispatcher crashes the process on launch.
+        syncManager.get().start()
 
         // Mirror the local-first network switch into the process-wide gate before anything
         // that talks to a server gets a chance to run.
-        startupScope.launch {
-            NetworkGate.bind(startupScope, networkPreferencesRepository.get().networkEnabledFlow)
-        }
+        NetworkGate.bind(startupScope, networkPreferencesRepository.get().networkEnabledFlow)
+
         // Keeps the launch-path snapshots (read before the first frame) in line with DataStore.
-        startupScope.launch {
+        startupScope.launch(Dispatchers.Main) {
             runCatching { themePreferencesRepository.get().refreshStartupSnapshots() }
         }
         // Keeps the launcher alias in sync with the saved icon choice: the component state survives
@@ -188,11 +186,11 @@ class PixelPlayerApplication : Application(), ImageLoaderFactory, Configuration.
             networkPreferencesRepository.get().migrateLegacyServerUsers(hasExistingServer)
         }
 
-        startupScope.launch { m3uSyncCoordinator.get().start() }
+        m3uSyncCoordinator.get().start()
 
-        startupScope.launch { updateCheckScheduler.get().start() }
+        updateCheckScheduler.get().start()
 
-        startupScope.launch { advancedPerformanceDiagnosticsController.get().start(startupScope) }
+        advancedPerformanceDiagnosticsController.get().start(startupScope)
 
         startupScope.launch {
             val savedLimit = runCatching {
