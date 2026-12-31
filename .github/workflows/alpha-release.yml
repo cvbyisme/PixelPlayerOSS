@@ -44,6 +44,12 @@ jobs:
           # Keeps version codes ordered across stable bumps: 0.2.0 alphas sit in the
           # 2xxxxx range, 0.3.0 alphas in 3xxxxx, so alpha updates always install.
           ALPHA_CODE="$(( BASE_CODE * 100000 + ${{ github.run_number }} ))"
+          # A released code (like 1200200) in APP_VERSION_CODE overflows here instead of
+          # failing the build configuration later with a bare "For input string".
+          if [ "$ALPHA_CODE" -gt 2147483647 ]; then
+            echo "::error::alpha versionCode $ALPHA_CODE overflows a 32-bit versionCode. APP_VERSION_CODE=$BASE_CODE must be the small per-line base (12 for 0.8.0, 13 for 0.8.1), not a released code; the release commit bumps it above every alpha afterwards."
+            exit 1
+          fi
           echo "name=$ALPHA_VERSION" >> "$GITHUB_OUTPUT"
           echo "code=$ALPHA_CODE" >> "$GITHUB_OUTPUT"
           echo "tag=v$ALPHA_VERSION" >> "$GITHUB_OUTPUT"
