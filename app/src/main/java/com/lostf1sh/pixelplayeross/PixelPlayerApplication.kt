@@ -153,10 +153,11 @@ class PixelPlayerApplication : Application(), ImageLoaderFactory, Configuration.
 
         registerActivityLifecycleCallbacks(PhoneOrientationPolicy)
 
-        // Opening these singletons builds the WorkManager instance, registers storage observers
-        // and reads DataStore: none of it is needed for the first frame, so it runs on the startup
-        // scope instead of the main thread the cold start is measured on.
-        startupScope.launch { syncManager.get().start() }
+        // SyncManager registers a ProcessLifecycleOwner observer and constructs the MediaStore
+        // observer, both of which assert they run on the main thread, so this one stays on Main --
+        // but it is posted instead of executed inline, so it no longer sits in Application.onCreate
+        // ahead of the first frame.
+        startupScope.launch(Dispatchers.Main) { syncManager.get().start() }
 
         // Mirror the local-first network switch into the process-wide gate before anything
         // that talks to a server gets a chance to run.
